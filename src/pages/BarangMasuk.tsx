@@ -176,7 +176,7 @@ export default function BarangMasuk() {
     };
     try {
       await apiService.create(payloadBackend);
-      showPopup('success', 'Transaksi berhasil disimpan ke database dan stok diperbarui!');
+      showPopup('success', 'Transaksi berhasil disimpan dan stok diperbarui!');
       setBarangId('');
       setJumlah('');
       setKeterangan('');
@@ -376,7 +376,7 @@ export default function BarangMasuk() {
   const readonlyCls = "w-full px-3 py-2.5 border border-gray-200 dark:border-gray-700 rounded-xl text-sm bg-gray-50 dark:bg-gray-800/50 text-gray-500 dark:text-gray-400";
   const labelCls = "block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5";
   const labelReqCls = "block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5";
-  if (loading) return <div className="p-10 text-center text-gray-500">Memuat data dari database...</div>;
+  if (loading) return <div className="p-10 text-center text-gray-500">Memuat data...</div>;
   return <div className="space-y-6 p-2 relative">
       
       {}
@@ -501,7 +501,7 @@ export default function BarangMasuk() {
             </div>
             
             <div className="flex gap-3 mt-5">
-              <button onClick={handleSave} disabled={!barangId || !jumlah} className="flex-1 flex items-center justify-center gap-2 bg-green-700 hover:bg-green-800 disabled:bg-gray-300 disabled:cursor-not-allowed text-white py-2.5 rounded-xl text-sm font-medium transition-colors shadow-md">
+              <button onClick={handleSave} disabled={!barangId || !jumlah} className="flex-1 flex items-center justify-center gap-2 bg-[#0f4d2f] hover:bg-[#1f6744] disabled:bg-gray-300 disabled:cursor-not-allowed text-white py-2.5 rounded-xl text-sm font-medium transition-colors shadow-md">
                 <Save className="w-4 h-4" />Simpan Transaksi
               </button>
               <button onClick={() => {
@@ -520,14 +520,14 @@ export default function BarangMasuk() {
             {[{
             label: isAdmin ? 'Total Transaksi Masuk (Global)' : 'Transaksi Saya Hari Ini',
             val: filtered.length,
-            sub: 'Sinkron Database',
+            sub: '',
             icon: <ArrowDownCircle className="w-4 h-4 text-green-700" />,
             bg: 'bg-green-100',
             color: 'text-green-700'
           }, {
             label: isAdmin ? 'Total Item Global' : 'Total Item Saya',
             val: totalItem,
-            sub: 'Sinkron Database',
+            sub: '',
             icon: <TrendingUp className="w-4 h-4 text-blue-600" />,
             bg: 'bg-blue-100',
             color: 'text-blue-600'

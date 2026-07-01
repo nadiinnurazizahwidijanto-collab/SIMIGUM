@@ -13,6 +13,8 @@ import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.apache.poi.ss.usermodel.Row;
+import java.awt.Color;
 
 import java.awt.*;
 import java.io.ByteArrayOutputStream;
@@ -193,9 +195,6 @@ public class LaporanService {
         return laporan;
     }
 
-    // ====================================================================================
-    // 🔥 FUNGSI BARU: GENERATE EXCEL DENGAN DESAIN PROFESIONAL (APACHE POI)
-    // ====================================================================================
     public byte[] exportExcel(String search, String jenis, String dari, String sampai, String periode) throws Exception {
         LaporanResponseDTO data = getLaporanData(search, jenis, dari, sampai, periode);
 

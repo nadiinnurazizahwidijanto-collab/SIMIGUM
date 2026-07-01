@@ -3,8 +3,8 @@ package com.warehouse.warehouse_backend.service;
 import com.warehouse.warehouse_backend.model.User;
 import com.warehouse.warehouse_backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder; 
 import org.springframework.stereotype.Service;
-
 
 import java.util.List;
 
@@ -13,6 +13,7 @@ import java.util.List;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder; 
 
     public List<User> getAll() {
         return userRepository.findAll();
@@ -23,15 +24,18 @@ public class UserService {
                 .orElseThrow(() -> new RuntimeException("User tidak ditemukan"));
     }
 
-
     public User getByUsername(String username) {
         return userRepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("User dengan username '" + username + "' tidak ditemukan"));
     }
+
     public boolean changePassword(String username, String oldPassword, String newPassword) {
         User user = getByUsername(username);
-        if (user.getPassword().equals(oldPassword)) {
-            user.setPassword(newPassword);
+        
+        
+        if (passwordEncoder.matches(oldPassword, user.getPassword())) {
+            
+            user.setPassword(passwordEncoder.encode(newPassword));
             userRepository.save(user);
             return true;
         }
@@ -44,6 +48,8 @@ public class UserService {
             throw new RuntimeException("Username sudah digunakan");
         }
       
+        
+        user.setPassword(passwordEncoder.encode(user.getPassword()));
         user.setVerified(true); 
         return userRepository.save(user);
     }
@@ -65,7 +71,8 @@ public class UserService {
         if (userBaru.getFotoProfil() != null) user.setFotoProfil(userBaru.getFotoProfil());
 
         if (userBaru.getPassword() != null && !userBaru.getPassword().trim().isEmpty()) {
-            user.setPassword(userBaru.getPassword());
+            
+            user.setPassword(passwordEncoder.encode(userBaru.getPassword()));
         }
 
         return userRepository.save(user);

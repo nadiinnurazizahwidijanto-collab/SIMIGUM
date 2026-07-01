@@ -295,18 +295,18 @@ export default function DataBarang() {
         </div>
 
         {isAdmin && <div className="flex items-center gap-1.5 w-full lg:w-auto justify-end flex-wrap sm:flex-nowrap">
-            <button onClick={() => setShowKategoriModal(true)} className="relative z-10 flex items-center gap-1.5 bg-green-800 hover:bg-green-900 text-white px-3 py-2 rounded-lg text-xs font-medium transition-all shadow-sm hover:shadow">
+            <button onClick={() => setShowKategoriModal(true)} className="relative z-10 flex items-center gap-1.5 bg-[#0f4d2f] hover:bg-[#1f6744]   text-white px-3 py-2 rounded-lg text-xs font-medium transition-all shadow-sm hover:shadow">
               <Tags className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Tambah Kategori</span>
             </button>
-            <button onClick={() => setShowSupplierModal(true)} className="relative z-10 flex items-center gap-1.5 bg-green-800 hover:bg-green-900 text-white px-3 py-2 rounded-lg text-xs font-medium transition-all shadow-sm hover:shadow">
+            <button onClick={() => setShowSupplierModal(true)} className="relative z-10 flex items-center gap-1.5  bg-[#0f4d2f] hover:bg-[#1f6744] text-white px-3 py-2 rounded-lg text-xs font-medium transition-all shadow-sm hover:shadow">
               <Truck className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Tambah Supplier</span>
             </button>
             <button onClick={() => {
           setEditItem(null);
           setShowModal(true);
-        }} className="relative z-10 flex items-center gap-1.5 bg-green-800 hover:bg-green-900 text-white px-3 py-2 rounded-lg text-xs font-medium transition-all shadow-sm hover:shadow">
+        }} className="relative z-10 flex items-center gap-1.5 bg-[#0f4d2f] hover:bg-[#1f6744] text-white px-3 py-2 rounded-lg text-xs font-medium transition-all shadow-sm hover:shadow">
               <Plus className="w-3.5 h-3.5" />
               Tambah Barang
             </button>
@@ -522,7 +522,7 @@ function BarangModal({
                 ...form,
                 kode: e.target.value
               })} className={inputCls} placeholder="Scan atau ketik kode" />
-                <button onClick={() => setScanMode(true)} className="px-3 bg-green-100 text-green-800 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-colors border border-green-200 dark:border-green-800/50" title="Scan dari Kamera"><Camera className="w-4 h-4" /></button>
+                <button onClick={() => setScanMode(true)} className="px-3 bg-[#0f4d2f]  text-green-300 hover:bg-[#1f6744] dark:bg-green-900/30 dark:text-green-400 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-colors border border-green-200 dark:border-green-800/50" title="Scan dari Kamera"><Camera className="w-4 h-4" /></button>
               </div>
             </div>
 
@@ -640,7 +640,7 @@ function BarangModal({
           
           <div className="flex gap-2 p-4 border-t border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/20">
             <button onClick={onClose} disabled={isSaving} className="flex-1 py-2 border border-gray-200 dark:border-gray-700 rounded-lg text-xs font-bold hover:bg-white dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 transition-colors">Batal</button>
-            <button onClick={handleSubmit} disabled={!form.nama || !form.kategori || isSaving} className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-green-800 hover:bg-green-900 disabled:bg-green-600 disabled:cursor-not-allowed text-white rounded-lg text-xs font-bold transition-all shadow-sm">
+            <button onClick={handleSubmit} disabled={!form.nama || !form.kategori || isSaving} className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-[#0f4d2f] hover:bg-[#1f6744] disabled:bg-green- disabled:cursor-not-allowed text-white rounded-lg text-xs font-bold transition-all shadow-sm">
               {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               {item ? 'Simpan' : 'Tambah'}
             </button>
@@ -683,7 +683,7 @@ function KategoriModal({
         </div>
         <div className="flex gap-2 p-4 border-t border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/20">
           <button onClick={onClose} disabled={isSaving} className="flex-1 py-2 border border-gray-200 dark:border-gray-700 rounded-lg text-xs font-bold hover:bg-white dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 transition-colors">Batal</button>
-          <button onClick={handleSubmit} disabled={!newKategori.trim() || isSaving} className="flex-1 flex justify-center items-center gap-1.5 py-2 bg-green-800 hover:bg-green-900 disabled:bg-green-600 text-white rounded-lg text-xs font-bold transition-all shadow-sm">
+          <button onClick={handleSubmit} disabled={!newKategori.trim() || isSaving} className="flex-1 flex justify-center items-center gap-1.5 py-2 bg-[#0f4d2f] hover:bg-[#1f6744] disabled:bg-slate-200 text-white rounded-lg text-xs font-bold transition-all shadow-sm">
             {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             Simpan
           </button>
@@ -718,7 +718,7 @@ function SupplierModal({
         </div>
         <div className="flex gap-2 p-4 border-t border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/20">
           <button onClick={onClose} disabled={isSaving} className="flex-1 py-2 border border-gray-200 dark:border-gray-700 rounded-lg text-xs font-bold hover:bg-white dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 transition-colors">Batal</button>
-          <button onClick={handleSubmit} disabled={!newSupplier.trim() || isSaving} className="flex-1 flex justify-center items-center gap-1.5 py-2 bg-green-800 hover:bg-green-900 disabled:bg-green-600 text-white rounded-lg text-xs font-bold transition-all shadow-sm">
+          <button onClick={handleSubmit} disabled={!newSupplier.trim() || isSaving} className="flex-1 flex justify-center items-center gap-1.5 py-2 bg-[#0f4d2f] hover:bg-[#1f6744] disabled:bg-slate-200 text-white rounded-lg text-xs font-bold transition-all shadow-sm">
             {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             Simpan
           </button>

@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { BrowserMultiFormatReader } from '@zxing/browser';
 import { DecodeHintType, BarcodeFormat } from '@zxing/library';
 import { Scan, Package, RefreshCcw, CheckCircle, Camera, AlertCircle, ChevronDown, Printer, Plus, X, Hash, CheckCircle2, XCircle, AlertTriangle, Info, QrCode } from 'lucide-react';
+import QRCode from 'qrcode';
+import JsBarcode from 'jsbarcode';
 const API_BASE = 'http://localhost:8080/api';
 function getSession(): {
   token: string;
@@ -151,203 +153,65 @@ function calcUPCACheck(digits11: string): number {
   for (let i = 0; i < 11; i++) sum += parseInt(digits11[i]) * (i % 2 === 0 ? 3 : 1);
   return (10 - sum % 10) % 10;
 }
-const L_CODES: Record<string, string> = {
-  '0': '0001101',
-  '1': '0011001',
-  '2': '0010011',
-  '3': '0111101',
-  '4': '0100011',
-  '5': '0110001',
-  '6': '0101111',
-  '7': '0111011',
-  '8': '0110111',
-  '9': '0001011'
-};
-const G_CODES: Record<string, string> = {
-  '0': '0100111',
-  '1': '0110011',
-  '2': '0011011',
-  '3': '0100001',
-  '4': '0011101',
-  '5': '0111001',
-  '6': '0000101',
-  '7': '0010001',
-  '8': '0001001',
-  '9': '0010111'
-};
-const R_CODES: Record<string, string> = {
-  '0': '1110010',
-  '1': '1100110',
-  '2': '1101100',
-  '3': '1000010',
-  '4': '1011100',
-  '5': '1001110',
-  '6': '1010000',
-  '7': '1000100',
-  '8': '1001000',
-  '9': '1110100'
-};
-const PARITY_TABLE: Record<string, string> = {
-  '0': 'LLLLLL',
-  '1': 'LLGLGG',
-  '2': 'LLGGLG',
-  '3': 'LLGGGL',
-  '4': 'LGLLGG',
-  '5': 'LGGLLG',
-  '6': 'LGGGLL',
-  '7': 'LGLGLG',
-  '8': 'LGLGGL',
-  '9': 'LGGLGL'
-};
-function generateEAN13SVG(code13: string): string {
-  const QUIET = 11,
-    BAR_W = 2,
-    H = 69,
-    H_GUARD = 74,
-    TEXT_Y = H + 12,
-    FONT_SIZE = 11;
-  const first = code13[0],
-    left6 = code13.slice(1, 7),
-    right6 = code13.slice(7, 13);
-  const parity = PARITY_TABLE[first];
-  let modules = '101';
-  for (let i = 0; i < 6; i++) modules += parity[i] === 'G' ? G_CODES[left6[i]] : L_CODES[left6[i]];
-  modules += '01010';
-  for (let i = 0; i < 6; i++) modules += R_CODES[right6[i]];
-  modules += '101';
-  const svgW = (QUIET + modules.length + QUIET) * BAR_W,
-    svgH = H_GUARD + 20;
-  let rects = '';
-  for (let i = 0; i < modules.length; i++) {
-    if (modules[i] === '1') {
-      const x = (QUIET + i) * BAR_W;
-      const isGuard = i < 3 || i > modules.length - 4 || i >= 45 && i <= 49;
-      rects += `<rect x="${x}" y="0" width="${BAR_W}" height="${isGuard ? H_GUARD : H}" fill="black"/>`;
+async function generateQRDataURL(text: string): Promise<string> {
+  return QRCode.toDataURL(text, {
+    errorCorrectionLevel: 'M',
+    margin: 3,
+    width: 280,
+    color: {
+      dark: '#000000',
+      light: '#ffffff'
     }
+  });
+}
+
+function generateBarcodeSVGString(code: string, format: 'EAN13' | 'UPC'): string {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  JsBarcode(svg, code, {
+    format,
+    lineColor: '#000000',
+    background: '#ffffff',
+    width: 2,
+    height: 80,
+    displayValue: true,
+    fontSize: 14,
+    margin: 10,
+    marginTop: 10,
+    marginBottom: 10,
+    marginLeft: 12,
+    marginRight: 12,
+    fontOptions: '',
+    font: 'monospace',
+    textAlign: 'center',
+    textPosition: 'bottom',
+    textMargin: 4,
+    valid: () => {}
+  });
+  const serializer = new XMLSerializer();
+  return serializer.serializeToString(svg);
+}
+function generateEAN13SVG(code13: string): string {
+  if (!/^\d{13}$/.test(code13)) return '';
+  try {
+    return generateBarcodeSVGString(code13, 'EAN13');
+  } catch {
+    return '';
   }
-  const leftStart = (QUIET + 3) * BAR_W,
-    rightStart = (QUIET + 3 + 42 + 5) * BAR_W,
-    charW = 7 * BAR_W;
-  const firstX = (QUIET - 7) * BAR_W;
-  let textEls = `<text x="${firstX < 0 ? 0 : firstX}" y="${TEXT_Y}" font-family="monospace" font-size="${FONT_SIZE}" fill="black">${first}</text>`;
-  for (let i = 0; i < 6; i++) textEls += `<text x="${leftStart + i * charW}" y="${TEXT_Y}" font-family="monospace" font-size="${FONT_SIZE}" fill="black">${left6[i]}</text>`;
-  for (let i = 0; i < 6; i++) textEls += `<text x="${rightStart + i * charW}" y="${TEXT_Y}" font-family="monospace" font-size="${FONT_SIZE}" fill="black">${right6[i]}</text>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}"><rect width="${svgW}" height="${svgH}" fill="white"/>${rects}${textEls}</svg>`;
 }
 function generateUPCAsvg(code12: string): string {
-  const QUIET = 9,
-    BAR_W = 2,
-    H = 69,
-    H_GUARD = 74,
-    TEXT_Y = H + 12,
-    FONT_SIZE = 11;
-  let modules = '101';
-  for (let i = 0; i < 6; i++) modules += L_CODES[code12[i]];
-  modules += '01010';
-  for (let i = 6; i < 12; i++) modules += R_CODES[code12[i]];
-  modules += '101';
-  const svgW = (QUIET + modules.length + QUIET) * BAR_W,
-    svgH = H_GUARD + 20;
-  let rects = '';
-  for (let i = 0; i < modules.length; i++) {
-    if (modules[i] === '1') {
-      const x = (QUIET + i) * BAR_W;
-      const isGuard = i < 3 || i > modules.length - 4 || i >= 45 && i <= 49;
-      rects += `<rect x="${x}" y="0" width="${BAR_W}" height="${isGuard ? H_GUARD : H}" fill="black"/>`;
-    }
+  if (!/^\d{12}$/.test(code12)) return '';
+  try {
+    return generateBarcodeSVGString(code12, 'UPC');
+  } catch {
+    return '';
   }
-  const leftStart = (QUIET + 3) * BAR_W,
-    rightStart = (QUIET + 3 + 42 + 5) * BAR_W,
-    charW = 7 * BAR_W;
-  let textEls = `<text x="2" y="${TEXT_Y}" font-family="monospace" font-size="${FONT_SIZE}" fill="black">${code12[0]}</text>`;
-  for (let i = 1; i < 6; i++) textEls += `<text x="${leftStart + (i - 1) * charW}" y="${TEXT_Y}" font-family="monospace" font-size="${FONT_SIZE}" fill="black">${code12[i]}</text>`;
-  for (let i = 6; i < 11; i++) textEls += `<text x="${rightStart + (i - 6) * charW}" y="${TEXT_Y}" font-family="monospace" font-size="${FONT_SIZE}" fill="black">${code12[i]}</text>`;
-  textEls += `<text x="${(QUIET + modules.length + 1) * BAR_W}" y="${TEXT_Y}" font-family="monospace" font-size="${FONT_SIZE}" fill="black">${code12[11]}</text>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}"><rect width="${svgW}" height="${svgH}" fill="white"/>${rects}${textEls}</svg>`;
 }
-function generateQRSVG(text: string): string {
-  const SIZE = 29;
-  const CELL = 8;
-  const QUIET = 4;
-  const totalPx = (SIZE + QUIET * 2) * CELL;
-  function createQRMatrix(data: string): boolean[][] {
-    const m: boolean[][] = Array.from({
-      length: SIZE
-    }, () => new Array(SIZE).fill(false));
-    const finder = (r: number, c: number) => {
-      for (let dr = 0; dr < 7; dr++) for (let dc = 0; dc < 7; dc++) {
-        const onBorder = dr === 0 || dr === 6 || dc === 0 || dc === 6;
-        const onInner = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4;
-        if (r + dr < SIZE && c + dc < SIZE) m[r + dr][c + dc] = onBorder || onInner;
-      }
-    };
-    finder(0, 0);
-    finder(0, SIZE - 7);
-    finder(SIZE - 7, 0);
-    for (let i = 8; i < SIZE - 8; i++) {
-      m[6][i] = i % 2 === 0;
-      m[i][6] = i % 2 === 0;
-    }
-    m[SIZE - 8][8] = true;
-    const bytes: number[] = [];
-    for (let i = 0; i < data.length; i++) bytes.push(data.charCodeAt(i));
-    const isFunction = (r: number, c: number) => {
-      if (r < 9 && c < 9) return true;
-      if (r < 9 && c >= SIZE - 8) return true;
-      if (r >= SIZE - 8 && c < 9) return true;
-      if (r === 6 || c === 6) return true;
-      if (r === SIZE - 8 && c === 8) return true;
-      return false;
-    };
-    let bitIdx = 0;
-    const totalBits = bytes.length * 8;
-    let col = SIZE - 1;
-    let goUp = true;
-    while (col > 0) {
-      if (col === 6) col--;
-      for (let row = 0; row < SIZE; row++) {
-        const r = goUp ? SIZE - 1 - row : row;
-        for (let cc = 0; cc < 2; cc++) {
-          const c = col - cc;
-          if (!isFunction(r, c)) {
-            let bit = 0;
-            if (bitIdx < totalBits) {
-              const byteI = Math.floor(bitIdx / 8);
-              const bitI = 7 - bitIdx % 8;
-              bit = bytes[byteI] >> bitI & 1;
-              bitIdx++;
-            }
-            const mask = (r + c) % 2 === 0 ? 1 : 0;
-            m[r][c] = (bit ^ mask) === 1;
-          }
-        }
-      }
-      col -= 2;
-      goUp = !goUp;
-    }
-    return m;
-  }
-  const matrix = createQRMatrix(text);
-  const svgSize = totalPx;
-  let rects = '';
-  for (let r = 0; r < SIZE; r++) {
-    for (let c = 0; c < SIZE; c++) {
-      if (matrix[r][c]) {
-        const x = (QUIET + c) * CELL,
-          y = (QUIET + r) * CELL;
-        rects += `<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" fill="black"/>`;
-      }
-    }
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${svgSize}" height="${svgSize}" viewBox="0 0 ${svgSize} ${svgSize}"><rect width="${svgSize}" height="${svgSize}" fill="white"/>${rects}</svg>`;
-}
-function printQRCode(text: string, label?: string) {
-  const svg = generateQRSVG(text);
-  const encodedSvg = btoa(unescape(encodeURIComponent(svg)));
+async function printQRCode(text: string, label?: string) {
+  const dataUrl = await generateQRDataURL(text);
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/>
   <style>@page{margin:10mm;size:A4}body{font-family:monospace;background:white}.page{display:flex;flex-wrap:wrap;gap:8mm;justify-content:center;padding:4mm}.label{display:flex;flex-direction:column;align-items:center;border:.5px dashed #ccc;padding:4mm 6mm 3mm;border-radius:2mm;page-break-inside:avoid}.label img{display:block;width:40mm;height:40mm}.type-tag{font-size:7pt;color:#888;margin-top:1mm}.name-tag{font-size:8pt;color:#333;margin-top:1mm;text-align:center;max-width:45mm;word-break:break-word}.code-tag{font-size:6.5pt;color:#aaa;margin-top:1mm;word-break:break-all;max-width:45mm;text-align:center}</style>
   </head><body><div class="page">
-  ${Array(20).fill(0).map(() => `<div class="label"><img src="data:image/svg+xml;base64,${encodedSvg}" alt="QR"/><span class="type-tag">QR Code</span>${label ? `<span class="name-tag">${label}</span>` : ''}<span class="code-tag">${text.length > 30 ? text.slice(0, 27) + '…' : text}</span></div>`).join('')}
+  ${Array(20).fill(0).map(() => `<div class="label"><img src="${dataUrl}" alt="QR"/><span class="type-tag">QR Code</span>${label ? `<span class="name-tag">${label}</span>` : ''}<span class="code-tag">${text.length > 30 ? text.slice(0, 27) + '…' : text}</span></div>`).join('')}
   </div><script>window.onload=()=>{window.print()}<\/script></body></html>`;
   const w = window.open('', '_blank');
   if (w) {
@@ -355,13 +219,13 @@ function printQRCode(text: string, label?: string) {
     w.document.close();
   }
 }
-function printBarcode(code: string, type: 'EAN-13' | 'UPC-A', label?: string) {
-  const svg = type === 'EAN-13' ? generateEAN13SVG(code) : generateUPCAsvg(code);
-  const encodedSvg = btoa(unescape(encodeURIComponent(svg)));
+function printBarcode(svgString: string, type: 'EAN-13' | 'UPC-A', label?: string) {
+  if (!svgString) return;
+  const encodedSvg = btoa(unescape(encodeURIComponent(svgString)));
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/>
   <style>@page{margin:10mm;size:A4}body{font-family:monospace;background:white}.page{display:flex;flex-wrap:wrap;gap:8mm;justify-content:center;padding:4mm}.label{display:flex;flex-direction:column;align-items:center;border:.5px dashed #ccc;padding:4mm 6mm 3mm;border-radius:2mm;page-break-inside:avoid}.label img{display:block;max-width:55mm}.type-tag{font-size:7pt;color:#888;margin-top:1mm}.name-tag{font-size:8pt;color:#333;margin-top:1mm;text-align:center;max-width:55mm;word-break:break-word}</style>
   </head><body><div class="page">
-  ${Array(24).fill(0).map(() => `<div class="label"><img src="data:image/svg+xml;base64,${encodedSvg}" alt="${code}"/><span class="type-tag">${type}</span>${label ? `<span class="name-tag">${label}</span>` : ''}</div>`).join('')}
+  ${Array(24).fill(0).map(() => `<div class="label"><img src="data:image/svg+xml;base64,${encodedSvg}" alt="barcode"/><span class="type-tag">${type}</span>${label ? `<span class="name-tag">${label}</span>` : ''}</div>`).join('')}
   </div><script>window.onload=()=>{window.print()}<\/script></body></html>`;
   const w = window.open('', '_blank');
   if (w) {
@@ -386,6 +250,21 @@ const HINTS = new Map<DecodeHintType, any>();
 HINTS.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E, BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.QR_CODE, BarcodeFormat.DATA_MATRIX, BarcodeFormat.PDF_417, BarcodeFormat.ITF, BarcodeFormat.CODABAR]);
 HINTS.set(DecodeHintType.TRY_HARDER, true);
 HINTS.set(DecodeHintType.ASSUME_GS1, false);
+function ModalBackdrop({
+  onClose,
+  children
+}: {
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return <div className="fixed inset-0 z-50 flex items-start justify-center p-4 bg-black/50 backdrop-blur-sm overflow-y-auto" onClick={e => {
+    if (e.target === e.currentTarget) onClose();
+  }}>
+      <div className="my-auto w-full flex items-center justify-center">
+        {children}
+      </div>
+    </div>;
+}
 interface ConfirmModalProps {
   title: string;
   message: string;
@@ -404,7 +283,7 @@ function ConfirmModal({
   onCancel,
   loading
 }: ConfirmModalProps) {
-  return <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+  return <ModalBackdrop onClose={onCancel}>
       <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-2xl w-full max-w-sm">
         <div className="p-6 text-center">
           <div className="w-12 h-12 rounded-full bg-yellow-50 dark:bg-yellow-500/10 border border-yellow-200 dark:border-yellow-500/30 flex items-center justify-center mx-auto mb-4">
@@ -422,7 +301,7 @@ function ConfirmModal({
           </div>
         </div>
       </div>
-    </div>;
+    </ModalBackdrop>;
 }
 interface StokModalProps {
   barang: Barang;
@@ -453,8 +332,12 @@ function StokModal({
       await apiFetch('/transaksi', {
         method: 'POST',
         body: JSON.stringify({
-          barang: { id: barang.id },
-          user: { id: session?.id },
+          barang: {
+            id: barang.id
+          },
+          user: {
+            id: session?.id
+          },
           jenisTransaksi: tipe === 'masuk' ? 'MASUK' : 'KELUAR',
           jumlah: qty,
           keterangan: keterangan || undefined
@@ -468,7 +351,7 @@ function StokModal({
       setLoading(false);
     }
   };
-  return <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+  return <ModalBackdrop onClose={onClose}>
       <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-2xl w-full max-w-sm">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-gray-800">
           <div className="flex items-center gap-2">
@@ -506,7 +389,7 @@ function StokModal({
           </div>
         </div>
       </div>
-    </div>;
+    </ModalBackdrop>;
 }
 interface TambahBarangModalProps {
   initialKode?: string;
@@ -560,7 +443,7 @@ function TambahBarangModal({
       setLoading(false);
     }
   };
-  return <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+  return <ModalBackdrop onClose={onClose}>
       <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-2xl w-full max-w-md">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-gray-800">
           <div className="flex items-center gap-2">
@@ -622,7 +505,7 @@ function TambahBarangModal({
           </div>
         </div>
       </div>
-    </div>;
+    </ModalBackdrop>;
 }
 type PrintTab = 'barcode' | 'qr';
 interface PrintModalProps {
@@ -643,8 +526,9 @@ function PrintModal({
   const [previewSvg, setPreviewSvg] = useState('');
   const [qrText, setQrText] = useState('');
   const [qrLabel, setQrLabel] = useState('');
-  const [qrPreviewSvg, setQrPreviewSvg] = useState('');
+  const [qrPreviewUrl, setQrPreviewUrl] = useState('');
   const [qrError, setQrError] = useState('');
+  const [qrLoading, setQrLoading] = useState(false);
   const maxLen = barcodeType === 'EAN-13' ? 12 : 11;
   const handleBarcodeInput = (val: string) => {
     setInputCode(val.replace(/\D/g, '').slice(0, maxLen));
@@ -669,47 +553,63 @@ function PrintModal({
       return;
     }
     const full = getFullCode();
-    setPreviewSvg(barcodeType === 'EAN-13' ? generateEAN13SVG(full) : generateUPCAsvg(full));
+    try {
+      const svg = barcodeType === 'EAN-13' ? generateEAN13SVG(full) : generateUPCAsvg(full);
+      if (!svg) {
+        setBarcodeError('Gagal generate barcode. Pastikan format kode benar.');
+        return;
+      }
+      setPreviewSvg(svg);
+    } catch (e: any) {
+      setBarcodeError(`Error: ${e?.message ?? 'Gagal generate barcode'}`);
+    }
   };
   const handlePrintBarcode = () => {
-    const full = getFullCode();
-    if (!full) {
+    if (!previewSvg) {
       setBarcodeError('Generate preview dulu.');
       return;
     }
-    printBarcode(full, barcodeType, itemLabel || undefined);
+    printBarcode(previewSvg, barcodeType, itemLabel || undefined);
   };
-  const handleGenerateQR = () => {
+  const handleGenerateQR = async () => {
     setQrError('');
     if (!qrText.trim()) {
       setQrError('Masukkan teks atau URL untuk QR Code.');
       return;
     }
-    if (qrText.length > 100) {
-      setQrError('Teks maksimal 100 karakter untuk hasil terbaik.');
-      return;
+    setQrLoading(true);
+    try {
+      const url = await generateQRDataURL(qrText.trim());
+      setQrPreviewUrl(url);
+    } catch (e: any) {
+      setQrError(`Gagal generate QR: ${e?.message ?? 'unknown error'}`);
+    } finally {
+      setQrLoading(false);
     }
-    setQrPreviewSvg(generateQRSVG(qrText.trim()));
   };
-  const handlePrintQR = () => {
-    if (!qrPreviewSvg) {
+  const handlePrintQR = async () => {
+    if (!qrPreviewUrl) {
       setQrError('Generate preview dulu.');
       return;
     }
-    printQRCode(qrText.trim(), qrLabel || undefined);
+    await printQRCode(qrText.trim(), qrLabel || undefined);
   };
   useEffect(() => {
     if (initialCode.length === 13 && /^\d{13}$/.test(initialCode)) {
       setBarcodeType('EAN-13');
       setInputCode(initialCode.slice(0, 12));
-      setPreviewSvg(generateEAN13SVG(initialCode));
+      try {
+        setPreviewSvg(generateEAN13SVG(initialCode));
+      } catch (_) {}
     } else if (initialCode.length === 12 && /^\d{12}$/.test(initialCode)) {
       setBarcodeType('UPC-A');
       setInputCode(initialCode.slice(0, 11));
-      setPreviewSvg(generateUPCAsvg(initialCode));
+      try {
+        setPreviewSvg(generateUPCAsvg(initialCode));
+      } catch (_) {}
     }
   }, []);
-  return <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+  return <ModalBackdrop onClose={onClose}>
       <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-2xl w-full max-w-md">
 
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-gray-800">
@@ -723,10 +623,10 @@ function PrintModal({
         </div>
 
         <div className="flex gap-1 px-5 pt-4">
-          <button onClick={() => setActiveTab('barcode')} className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${activeTab === 'barcode' ? 'bg-green-600 border-green-600 text-white' : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'}`}>
+          <button onClick={() => setActiveTab('barcode')} className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${activeTab === 'barcode' ? 'bg-[#0f4d2f] hover:bg-[#1f6744] text-white' : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'}`}>
             <Hash className="w-3.5 h-3.5" /> Barcode
           </button>
-          {isAdmin ? <button onClick={() => setActiveTab('qr')} className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${activeTab === 'qr' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'}`}>
+          {isAdmin ? <button onClick={() => setActiveTab('qr')} className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${activeTab === 'qr' ? 'bg-[#0f4d2f] hover:bg-[#1f6744] text-white' : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'}`}>
               <QrCode className="w-3.5 h-3.5" /> QR Code
             </button> : <div className="flex-1 relative group">
               <div className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold border bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-300 dark:text-gray-600 cursor-not-allowed select-none">
@@ -743,7 +643,7 @@ function PrintModal({
             <div>
               <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2">Tipe Barcode</p>
               <div className="grid grid-cols-2 gap-2">
-                {(['EAN-13', 'UPC-A'] as const).map(t => <button key={t} onClick={() => handleTypeChange(t)} className={`py-2 rounded-xl text-sm font-semibold border transition-colors ${barcodeType === t ? 'bg-green-600 border-green-600 text-white' : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'}`}>
+                {(['EAN-13', 'UPC-A'] as const).map(t => <button key={t} onClick={() => handleTypeChange(t)} className={`py-2 rounded-xl text-sm font-semibold border transition-colors ${barcodeType === t ? 'bg-[#0f4d2f] hover:bg-[#1f6744] text-white' : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'}`}>
                     {t}
                   </button>)}
               </div>
@@ -752,7 +652,7 @@ function PrintModal({
               <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5">Nomor Kode <span className="font-normal">({maxLen} digit — check digit otomatis)</span></p>
               <div className="flex gap-2">
                 <input type="text" inputMode="numeric" value={inputCode} onChange={e => handleBarcodeInput(e.target.value)} placeholder={`${maxLen} digit`} maxLength={maxLen} className="flex-1 px-3 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm font-mono text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-500" />
-                <button onClick={handleGenerateBarcode} disabled={inputCode.length < maxLen} className="px-4 py-2.5 bg-green-600 hover:bg-green-700 disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-gray-400 text-white text-sm font-semibold rounded-xl transition-colors">
+                <button onClick={handleGenerateBarcode} disabled={inputCode.length < maxLen} className="px-4 py-2.5 bg-[#0f4d2f] hover:bg-[#1f6744] disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-gray-400 text-white text-sm font-semibold rounded-xl transition-colors">
                   Preview
                 </button>
               </div>
@@ -765,15 +665,15 @@ function PrintModal({
             </div>
             {previewSvg && <div className="bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl p-4 flex flex-col items-center gap-2">
                 <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Preview</p>
-                <div className="bg-white rounded-lg p-3 shadow-sm" dangerouslySetInnerHTML={{
+                <div className="bg-white rounded-lg p-3 shadow-sm overflow-x-auto max-w-full" dangerouslySetInnerHTML={{
             __html: previewSvg
           }} />
                 {itemLabel && <p className="text-xs text-gray-600 dark:text-gray-400 text-center">{itemLabel}</p>}
               </div>}
-            <p className="text-[10px] text-gray-400 leading-relaxed">💡 PDF akan membuka tab baru dengan 24 label per halaman A4 siap cetak.</p>
+            <p className="text-[10px] text-gray-400 leading-relaxed"> PDF akan membuka tab baru dengan 24 label per halaman A4 siap cetak.</p>
             <div className="flex gap-2 pt-1">
               <button onClick={onClose} className="flex-1 py-2.5 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm font-semibold rounded-xl transition-colors">Batal</button>
-              <button onClick={handlePrintBarcode} disabled={!previewSvg} className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-green-600 hover:bg-green-700 disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-gray-400 text-white text-sm font-semibold rounded-xl transition-colors">
+              <button onClick={handlePrintBarcode} disabled={!previewSvg} className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-[#0f4d2f] hover:bg-[#1f6744] disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-gray-400 text-white text-sm font-semibold rounded-xl transition-colors">
                 <Printer className="w-4 h-4" /> Print PDF
               </button>
             </div>
@@ -782,46 +682,46 @@ function PrintModal({
         {activeTab === 'qr' && isAdmin && <div className="p-5 space-y-4">
             <div>
               <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5">
-                Teks / URL <span className="font-normal">(maks. 100 karakter)</span>
+                Teks / URL <span className="font-normal">(maks. 200 karakter)</span>
               </p>
               <div className="flex gap-2">
                 <input type="text" value={qrText} onChange={e => {
               setQrText(e.target.value);
               setQrError('');
-              setQrPreviewSvg('');
-            }} placeholder="misal: https://gudang.com/barang/123" maxLength={100} className="flex-1 px-3 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
-                <button onClick={handleGenerateQR} disabled={!qrText.trim()} className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-gray-400 text-white text-sm font-semibold rounded-xl transition-colors">
-                  Preview
+              setQrPreviewUrl('');
+            }} placeholder="misal: https://gudang.com/barang/123" maxLength={200} className="flex-1 px-3 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-500" />
+                <button onClick={handleGenerateQR} disabled={!qrText.trim() || qrLoading} className="px-4 py-2.5 bg-[#0f4d2f] hover:bg-[#1f6744] disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-gray-400 text-white text-sm font-semibold rounded-xl transition-colors">
+                  {qrLoading ? '…' : 'Preview'}
                 </button>
               </div>
               {qrError && <p className="text-xs text-red-500 mt-1.5">{qrError}</p>}
-              <p className="text-[10px] text-gray-400 mt-1">{qrText.length}/100 karakter</p>
+              <p className="text-[10px] text-gray-400 mt-1">{qrText.length}/200 karakter</p>
             </div>
             <div>
               <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5">
                 Label <span className="font-normal text-gray-400">(opsional)</span>
               </p>
-              <input type="text" value={qrLabel} onChange={e => setQrLabel(e.target.value)} placeholder="misal: Rak A3 - Mie Goreng" className="w-full px-3 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+              <input type="text" value={qrLabel} onChange={e => setQrLabel(e.target.value)} placeholder="misal: Rak A3 - Mie Goreng" className="w-full px-3 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-500" />
             </div>
-            {qrPreviewSvg && <div className="bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl p-4 flex flex-col items-center gap-2">
+            {qrPreviewUrl && <div className="bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl p-4 flex flex-col items-center gap-2">
                 <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Preview QR Code</p>
-                <div className="bg-white rounded-lg p-3 shadow-sm" dangerouslySetInnerHTML={{
-            __html: qrPreviewSvg
-          }} />
+                <div className="bg-white rounded-lg p-3 shadow-sm">
+                  <img src={qrPreviewUrl} alt="QR Code Preview" className="w-40 h-40" />
+                </div>
                 {qrLabel && <p className="text-xs text-gray-600 dark:text-gray-400 text-center">{qrLabel}</p>}
                 <p className="text-[10px] text-gray-400 font-mono text-center break-all max-w-full">{qrText}</p>
               </div>}
-            <p className="text-[10px] text-gray-400 leading-relaxed">💡 PDF akan membuka tab baru dengan 20 label QR per halaman A4 siap cetak.</p>
+            <p className="text-[10px] text-gray-400 leading-relaxed"> PDF akan membuka tab baru dengan 20 label QR per halaman A4 siap cetak.</p>
             <div className="flex gap-2 pt-1">
               <button onClick={onClose} className="flex-1 py-2.5 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm font-semibold rounded-xl transition-colors">Batal</button>
-              <button onClick={handlePrintQR} disabled={!qrPreviewSvg} className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-gray-400 text-white text-sm font-semibold rounded-xl transition-colors">
+              <button onClick={handlePrintQR} disabled={!qrPreviewUrl} className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-[#0f4d2f] hover:bg-[#1f6744] disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-gray-400 text-white text-sm font-semibold rounded-xl transition-colors">
                 <Printer className="w-4 h-4" /> Print PDF
               </button>
             </div>
           </div>}
 
       </div>
-    </div>;
+    </ModalBackdrop>;
 }
 export default function ScanBarang() {
   const role = getRole();
@@ -851,35 +751,36 @@ export default function ScanBarang() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const readerRef = useRef<BrowserMultiFormatReader | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const animRef = useRef<number | null>(null);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const cancelledRef = useRef(false);
+  const isDecodingRef = useRef(false);
   const scanStartedAt = useRef<number>(0);
   const lastScannedText = useRef<string>('');
   const lastScannedAt = useRef<number>(0);
-  const WARMUP_MS = 1500;
+  const WARMUP_MS = 800;
   const SCAN_COOLDOWN_MS = 3000;
+  const DECODE_INTERVAL_MS = 150;
   const cariBarang = useCallback(async (kode: string) => {
-  setLoadingBarang(true);
-  setFoundBarang(null);
-  setBarangNotFound(false);
-  try {
-    const data = await apiFetch(`/barang/kode/${encodeURIComponent(kode)}`);
-    // mapping field backend → frontend
-   setFoundBarang({
-  id: data.id ?? data.barangId ?? data.idBarang,  // coba semua kemungkinan
-  kode: data.kodeBarang,
-  nama: data.namaBarang,
-  satuan: data.satuan,
-  stok: data.stokSaatIni,
-  kategori: data.kategori,
-});
-console.log('foundBarang id:', data.id);
-  } catch (err: any) {
-    setBarangNotFound(true);
-  } finally {
-    setLoadingBarang(false);
-  }
-}, []);
+    setLoadingBarang(true);
+    setFoundBarang(null);
+    setBarangNotFound(false);
+    try {
+      const data = await apiFetch(`/barang/kode/${encodeURIComponent(kode)}`);
+      setFoundBarang({
+        id: data.id ?? data.barangId ?? data.idBarang,
+        kode: data.kodeBarang,
+        nama: data.namaBarang,
+        satuan: data.satuan,
+        stok: data.stokSaatIni,
+        kategori: data.kategori
+      });
+      console.log('foundBarang id:', data.id);
+    } catch (err: any) {
+      setBarangNotFound(true);
+    } finally {
+      setLoadingBarang(false);
+    }
+  }, []);
   const handleHapusBarang = async () => {
     if (!foundBarang) return;
     setLoadingHapus(true);
@@ -923,9 +824,9 @@ console.log('foundBarang id:', data.id);
   }, []);
   const stopCamera = useCallback(() => {
     cancelledRef.current = true;
-    if (animRef.current) {
-      cancelAnimationFrame(animRef.current);
-      animRef.current = null;
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
     }
     if (readerRef.current) {
       try {
@@ -942,6 +843,7 @@ console.log('foundBarang id:', data.id);
   useEffect(() => {
     if (!isScanning || !selectedId) return;
     cancelledRef.current = false;
+    isDecodingRef.current = false;
     let localCancelled = false;
     const start = async () => {
       try {
@@ -953,12 +855,16 @@ console.log('foundBarang id:', data.id);
               exact: selectedId
             },
             width: {
-              ideal: 1920,
-              min: 640
+              ideal: 1280,
+              max: 1280
             },
             height: {
-              ideal: 1080,
-              min: 480
+              ideal: 720,
+              max: 720
+            },
+            frameRate: {
+              ideal: 30,
+              max: 30
             }
           }
         });
@@ -969,47 +875,46 @@ console.log('foundBarang id:', data.id);
         streamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          await videoRef.current.play();
+          videoRef.current.play().catch(() => {});
         }
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d', {
           willReadFrequently: true
         })!;
         scanStartedAt.current = Date.now();
-        const decode = async () => {
+        intervalRef.current = setInterval(async () => {
           if (localCancelled || cancelledRef.current) return;
+          if (isDecodingRef.current) return;
           const video = videoRef.current;
-          if (!video || video.readyState < 2 || video.videoWidth === 0) {
-            animRef.current = requestAnimationFrame(decode);
-            return;
-          }
-          const vw = video.videoWidth,
-            vh = video.videoHeight;
-          const cropW = Math.floor(vw * 0.70),
-            cropH = Math.floor(vh * 0.60);
+          if (!video || video.readyState < 2 || video.videoWidth === 0) return;
+          const vw = video.videoWidth;
+          const vh = video.videoHeight;
+          const cropW = Math.floor(vw * 0.55);
+          const cropH = Math.floor(vh * 0.55);
           canvas.width = cropW;
           canvas.height = cropH;
           ctx.drawImage(video, Math.floor((vw - cropW) / 2), Math.floor((vh - cropH) / 2), cropW, cropH, 0, 0, cropW, cropH);
+          isDecodingRef.current = true;
           try {
             const res = await reader.decodeFromCanvas(canvas);
             if (res && !localCancelled && !cancelledRef.current) {
               const text = res.getText();
               const fmt = res.getBarcodeFormat?.()?.toString() ?? 'BARCODE';
               if (fmt === 'EAN_13' && !/^\d{13}$/.test(text)) {
-                animRef.current = requestAnimationFrame(decode);
+                isDecodingRef.current = false;
                 return;
               }
               if (fmt === 'UPC_A' && !/^\d{12}$/.test(text)) {
-                animRef.current = requestAnimationFrame(decode);
+                isDecodingRef.current = false;
                 return;
               }
               const now = Date.now();
               if (now - scanStartedAt.current < WARMUP_MS) {
-                animRef.current = requestAnimationFrame(decode);
+                isDecodingRef.current = false;
                 return;
               }
               if (text === lastScannedText.current && now - lastScannedAt.current < SCAN_COOLDOWN_MS) {
-                animRef.current = requestAnimationFrame(decode);
+                isDecodingRef.current = false;
                 return;
               }
               lastScannedText.current = text;
@@ -1024,12 +929,11 @@ console.log('foundBarang id:', data.id);
               setIsScanning(false);
               stopCamera();
               cariBarang(text);
-              return;
             }
-          } catch (_) {}
-          animRef.current = requestAnimationFrame(decode);
-        };
-        animRef.current = requestAnimationFrame(decode);
+          } catch (_) {} finally {
+            isDecodingRef.current = false;
+          }
+        }, DECODE_INTERVAL_MS);
       } catch (err: any) {
         if (localCancelled) return;
         setCameraError(err?.name === 'NotAllowedError' ? 'Akses kamera ditolak.' : err?.name === 'NotFoundError' ? 'Kamera tidak ditemukan.' : `Kamera error: ${err?.message ?? 'tidak diketahui'}`);
@@ -1110,11 +1014,11 @@ console.log('foundBarang id:', data.id);
             {isAdmin && <button onClick={() => {
             setPrintInitCode('');
             setShowPrint(true);
-          }} className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/30 text-blue-700 dark:text-blue-400 text-xs font-semibold rounded-full hover:bg-blue-100 dark:hover:bg-blue-500/20 transition-colors">
+          }} className="flex items-center gap-1.5 px-3 py-1.5 bg-green-50 dark:bg-green-500/10 border border-green-200 dark:border-green-500/30 text-green-700 dark:text-green-400 text-xs font-semibold rounded-full hover:bg-green-100 dark:hover:bg-green-500/20 transition-colors">
                 <Plus className="w-3 h-3" /> Buat &amp; Print Barcode
               </button>}
             <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-semibold ${isScanning ? 'bg-green-50 border-green-200 text-green-700 dark:bg-green-500/10 dark:border-green-500/30 dark:text-green-400' : scanResult ? 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-500/10 dark:border-emerald-500/30 dark:text-emerald-400' : 'bg-gray-100 border-gray-200 text-gray-500 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-400'}`}>
-              <span className={`w-2 h-2 rounded-full ${isScanning ? 'bg-green-500 animate-pulse' : scanResult ? 'bg-emerald-500' : 'bg-gray-400'}`} />
+              <span className={`w-2 h-2 rounded-full ${isScanning ? 'bg-[#0f4d2f] animate-pulse' : scanResult ? 'bg-emerald-500' : 'bg-gray-400'}`} />
               {isScanning ? 'Menunggu Barcode…' : scanResult ? 'Kode Ditemukan' : 'Siap Scan'}
             </div>
           </div>
@@ -1291,7 +1195,7 @@ console.log('foundBarang id:', data.id);
             </div>
 
             {isAdmin && <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-5 shadow-sm">
-                <h4 className="text-[11px] font-bold text-purple-600 dark:text-purple-400 uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                <h4 className="text-[11px] font-bold text-[#0f4d2f] dark:text-green-400 uppercase tracking-widest mb-3 flex items-center gap-1.5">
                   <Hash className="w-3.5 h-3.5" /> Buat Barcode / QR Code
                 </h4>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
@@ -1300,14 +1204,14 @@ console.log('foundBarang id:', data.id);
                 <button onClick={() => {
               setPrintInitCode('');
               setShowPrint(true);
-            }} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold rounded-xl transition-colors">
+            }} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0f4d2f] hover:bg-[#1f6744] text-white text-sm font-semibold rounded-xl transition-colors">
                   <Printer className="w-4 h-4" /> Buat &amp; Print
                 </button>
               </div>}
 
             {isAdmin && <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-5 shadow-sm">
-                <h4 className="text-[11px] font-bold text-green-600 dark:text-green-400 uppercase tracking-widest mb-3 flex items-center gap-1.5">
-                  <Plus className="w-3.5 h-3.5" /> Tambah Barang ke Database
+                <h4 className="text-[11px] font-bold text-[#0f4d2f] dark:text-green-400 uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                  <Plus className="w-3.5 h-3.5" /> Tambah Barang 
                 </h4>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
                   Daftarkan barang baru beserta kode, satuan, dan stok awal.
@@ -1315,7 +1219,7 @@ console.log('foundBarang id:', data.id);
                 <button onClick={() => {
               setTambahBarangKode('');
               setShowTambahBarang(true);
-            }} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-xl transition-colors">
+            }} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0f4d2f] hover:bg-[#1f6744] text-white text-sm font-semibold rounded-xl transition-colors">
                   <Plus className="w-4 h-4" /> Tambah Barang
                 </button>
               </div>}
